@@ -1,0 +1,6 @@
+Revision history for Alien-PJRT
+
+{{$NEXT}}
+    - Initial release: offline vendored OpenXLA pjrt_c_api.h (PJRT API 0.123,
+      commit 656160acbd43b6ca0a64a6cd4a4bb2f83bdc532e), system probe, and
+      runtime PJRT plugin discovery (cpu, cuda, rocm, metal, tpu, auto).

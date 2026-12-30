@@ -1,0 +1,7 @@
+Alien-PJRT bundles the OpenXLA PJRT C API header (share/pjrt_c_api.h)
+from https://github.com/openxla/xla at commit:
+
+  656160acbd43b6ca0a64a6cd4a4bb2f83bdc532e
+
+The OpenXLA PJRT C API header is Copyright The OpenXLA Authors and licensed
+under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).

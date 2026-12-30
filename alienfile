@@ -1,0 +1,100 @@
+use alienfile;
+use Config;
+use File::Copy ();
+use File::Path ();
+use File::Spec ();
+
+my $src_hdr = File::Spec->rel2abs(File::Spec->catfile('share', 'pjrt_c_api.h'));
+
+my $dl_libs = sub {
+    return '' if $^O eq 'MSWin32' || $^O eq 'darwin';
+    return ($Config{libs} // '') =~ /-ldl\b/ ? '-ldl' : '';
+};
+
+my $resolve_hdr_dir = sub {
+    my ($dir) = @_;
+    return undef unless defined $dir && length $dir;
+    return $dir if -f File::Spec->catfile($dir, 'pjrt_c_api.h');
+    my $sub = File::Spec->catdir($dir, 'xla', 'pjrt', 'c');
+    return $sub if -f File::Spec->catfile($sub, 'pjrt_c_api.h');
+    return undef;
+};
+
+my $sys_inc_dir;
+my $sys_pc_cflags;
+
+probe sub {
+    if (defined $ENV{ALIEN_PJRT_INCLUDE_DIR} && length $ENV{ALIEN_PJRT_INCLUDE_DIR}) {
+        my $d = $resolve_hdr_dir->($ENV{ALIEN_PJRT_INCLUDE_DIR});
+        if (defined $d) {
+            $sys_inc_dir = $d;
+            return 'system';
+        }
+    }
+
+    my $pc_out = `pkg-config --cflags pjrt 2>/dev/null`;
+    if ($? == 0 && defined $pc_out) {
+        chomp $pc_out;
+        $sys_pc_cflags = $pc_out;
+        return 'system';
+    }
+
+    for my $cand (
+        '/usr/include/xla/pjrt/c',
+        '/usr/local/include/xla/pjrt/c',
+        '/opt/pjrt/include/xla/pjrt/c',
+        '/opt/pjrt/include',
+    ) {
+        if (-f File::Spec->catfile($cand, 'pjrt_c_api.h')) {
+            $sys_inc_dir = $cand;
+            return 'system';
+        }
+    }
+
+    return 'share';
+};
+
+sys {
+    gather sub {
+        my ($build) = @_;
+        if (defined $sys_pc_cflags) {
+            $build->runtime_prop->{cflags} = $sys_pc_cflags;
+        }
+        elsif (defined $sys_inc_dir) {
+            my $q = $sys_inc_dir =~ /\s/ ? qq{"$sys_inc_dir"} : $sys_inc_dir;
+            $build->runtime_prop->{cflags} = "-I$q";
+        }
+        $build->runtime_prop->{libs}    = $dl_libs->();
+        $build->runtime_prop->{version} = '0.123';
+    };
+};
+
+share {
+    download sub {
+        File::Copy::copy($src_hdr, 'pjrt_c_api.h')
+            or die "Failed to copy $src_hdr: $!";
+    };
+    extract sub {
+        File::Copy::copy($src_hdr, 'pjrt_c_api.h')
+            or die "Failed to copy $src_hdr: $!";
+    };
+
+    build sub {
+        my ($build) = @_;
+        my $inc_dir = File::Spec->catdir($build->install_prop->{stage}, 'include');
+        File::Path::make_path($inc_dir);
+        File::Copy::copy($src_hdr, File::Spec->catfile($inc_dir, 'pjrt_c_api.h'))
+            or die "Failed to copy $src_hdr to $inc_dir: $!";
+    };
+
+    gather sub {
+        my ($build) = @_;
+        my $prefix  = $build->install_prop->{prefix};
+        my $inc_dir = File::Spec->catdir($prefix, 'include');
+        my $q = $inc_dir =~ /\s/ ? qq{"$inc_dir"} : $inc_dir;
+        $build->runtime_prop->{prefix}  = $prefix;
+        $build->runtime_prop->{cflags}  = "-I$q";
+        $build->runtime_prop->{libs}    = $dl_libs->();
+        $build->runtime_prop->{version} = '0.123';
+    };
+};
